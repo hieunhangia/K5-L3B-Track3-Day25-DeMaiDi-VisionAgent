@@ -218,8 +218,8 @@ def group_info_errors(path: str | Path) -> list[str]:
     if not str(info.get("group_name") or "").strip():
         errs.append("thiếu group_name")
     members = info.get("members")
-    if not isinstance(members, list) or not 3 <= len(members) <= 4:
-        errs.append("members phải là danh sách 3–4 thành viên")
+    if not isinstance(members, list) or not 1 <= len(members) <= 4:
+        errs.append("members phải là danh sách 1–4 thành viên")
     else:
         ids = set()
         for i, m in enumerate(members, 1):

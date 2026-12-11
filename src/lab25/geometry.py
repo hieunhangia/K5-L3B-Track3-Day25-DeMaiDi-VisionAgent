@@ -12,8 +12,23 @@ def iou(box_a, box_b) -> float:
     - Trả 0.0 nếu một trong hai box là None / rỗng / suy biến (diện tích 0).
     - Kết quả nằm trong [0, 1].
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: iou")
+    if not box_a or not box_b or len(box_a) != 4 or len(box_b) != 4:
+        return 0.0
+    ax1, ay1, ax2, ay2 = map(float, box_a)
+    bx1, by1, bx2, by2 = map(float, box_b)
+    area_a = max(0.0, ax2 - ax1) * max(0.0, ay2 - ay1)
+    area_b = max(0.0, bx2 - bx1) * max(0.0, by2 - by1)
+    if area_a <= 0.0 or area_b <= 0.0:
+        return 0.0
+    ix1 = max(ax1, bx1)
+    iy1 = max(ay1, by1)
+    ix2 = min(ax2, bx2)
+    iy2 = min(ay2, by2)
+    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+    union = area_a + area_b - inter
+    if union <= 0.0:
+        return 0.0
+    return max(0.0, min(1.0, inter / union))
 
 
 def box_area_ratio(box) -> float:
@@ -30,8 +45,22 @@ def box_errors(box) -> list[str]:
       * 0 <= xmin < xmax <= 1000 và 0 <= ymin < ymax <= 1000
       * BOX_AREA_MIN < area_ratio < BOX_AREA_MAX
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: box_errors")
+    errors: list[str] = []
+    if not isinstance(box, (list, tuple)) or len(box) != 4:
+        return ["box must be a list/tuple of 4 numbers"]
+    coords: list[float] = []
+    for v in box:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or math.isnan(float(v)) or math.isinf(float(v)):
+            return ["box coordinates must be finite numbers (not bool/NaN)"]
+        coords.append(float(v))
+    xmin, ymin, xmax, ymax = coords
+    if not (0 <= xmin < xmax <= 1000 and 0 <= ymin < ymax <= 1000):
+        errors.append("box coordinates out of [0, 1000] or xmin >= xmax / ymin >= ymax")
+        return errors
+    area_ratio = box_area_ratio(coords)
+    if not (BOX_AREA_MIN < area_ratio < BOX_AREA_MAX):
+        errors.append(f"box area_ratio {area_ratio:.6f} not in ({BOX_AREA_MIN}, {BOX_AREA_MAX})")
+    return errors
 
 
 def prediction_errors(pred: dict) -> list[str]:
@@ -43,11 +72,50 @@ def prediction_errors(pred: dict) -> list[str]:
                                    box_norm1000 hợp lệ theo box_errors().
     Cũng yêu cầu: image_id (str), category (str), latency_ms > 0, model_name (str).
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: prediction_errors")
+    errors: list[str] = []
+    if not isinstance(pred.get("image_id"), str) or not pred["image_id"]:
+        errors.append("missing or invalid image_id")
+    if not isinstance(pred.get("category"), str) or not pred["category"]:
+        errors.append("missing or invalid category")
+    if not isinstance(pred.get("model_name"), str) or not pred["model_name"]:
+        errors.append("missing or invalid model_name")
+    lat = pred.get("latency_ms")
+    if isinstance(lat, bool) or not isinstance(lat, (int, float)) or lat <= 0:
+        errors.append("latency_ms must be > 0")
+
+    abstain = pred.get("abstain")
+    if not isinstance(abstain, bool):
+        errors.append("abstain must be bool")
+        return errors
+
+    decision = pred.get("decision")
+    reason = pred.get("abstain_reason")
+    box = pred.get("box_norm1000")
+
+    if abstain:
+        if decision != "ABSTAIN":
+            errors.append("abstain=True requires decision=='ABSTAIN'")
+        if reason not in ABSTAIN_REASONS:
+            errors.append("abstain=True requires valid abstain_reason")
+        if box not in (None, []):
+            errors.append("abstain=True requires box_norm1000 to be None or []")
+    else:
+        if decision not in {"APPROVE", "REJECT"}:
+            errors.append("abstain=False requires decision in {APPROVE, REJECT}")
+        if reason is not None:
+            errors.append("abstain=False requires abstain_reason to be None")
+        errors.extend(box_errors(box))
+
+    return errors
 
 
 def wilson_ci(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     """Khoảng tin cậy Wilson score cho tỉ lệ k/n. n == 0 -> (0.0, 1.0)."""
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: wilson_ci")
+    if n == 0:
+        return (0.0, 1.0)
+    p = k / n
+    z2 = z * z
+    denom = 1.0 + z2 / n
+    center = (p + z2 / (2.0 * n)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)) / denom
+    return (max(0.0, center - half), min(1.0, center + half))
